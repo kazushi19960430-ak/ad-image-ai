@@ -1,25 +1,47 @@
 import { NextRequest, NextResponse } from "next/server";
-import { Webhooks } from "@polar-sh/sdk/webhooks";
 import { addCredits } from "@/lib/db/credits";
 import { getDbClient } from "@/lib/db/client";
 import { generateId } from "@/lib/utils/id";
 import { CREDITS_MAPPING } from "@/lib/polar/client";
+import crypto from "crypto";
 
-const webhooks = new Webhooks({
-  webhookSecret: process.env.POLAR_WEBHOOK_SECRET || "",
-});
+// Webhook署名を検証
+function verifyWebhookSignature(
+  payload: string,
+  signature: string | null,
+  secret: string
+): boolean {
+  if (!signature || !secret) return false;
+  
+  try {
+    const expectedSignature = crypto
+      .createHmac("sha256", secret)
+      .update(payload)
+      .digest("hex");
+    
+    return crypto.timingSafeEqual(
+      Buffer.from(signature),
+      Buffer.from(expectedSignature)
+    );
+  } catch {
+    return false;
+  }
+}
 
 export async function POST(request: NextRequest) {
   try {
     const body = await request.text();
-    const headers: Record<string, string> = {};
-    request.headers.forEach((value, key) => {
-      headers[key] = value;
-    });
+    const signature = request.headers.get("webhook-signature") || 
+                      request.headers.get("x-polar-signature");
+    const webhookSecret = process.env.POLAR_WEBHOOK_SECRET || "";
 
-    // Webhook署名を検証
-    const event = webhooks.verify(body, headers);
+    // 署名検証（シークレットが設定されている場合のみ）
+    if (webhookSecret && !verifyWebhookSignature(body, signature, webhookSecret)) {
+      console.error("Invalid webhook signature");
+      return NextResponse.json({ error: "Invalid signature" }, { status: 401 });
+    }
 
+    const event = JSON.parse(body);
     console.log("Polar webhook received:", event.type);
 
     switch (event.type) {
@@ -29,7 +51,7 @@ export async function POST(request: NextRequest) {
 
       case "checkout.updated":
         // チェックアウト更新時
-        if (event.data.status === "succeeded") {
+        if (event.data?.status === "succeeded") {
           await handleSuccessfulPayment(event.data);
         }
         break;
@@ -149,4 +171,3 @@ async function handleSubscriptionCanceled(data: {
     args: [userId],
   });
 }
-
