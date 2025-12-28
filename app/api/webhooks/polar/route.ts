@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { addCredits } from "@/lib/db/credits";
 import { getDbClient } from "@/lib/db/client";
-import { generateId } from "@/lib/utils/id";
+import { generatePaymentId } from "@/lib/utils/id";
 import { CREDITS_MAPPING } from "@/lib/polar/client";
 import crypto from "crypto";
 
@@ -114,7 +114,7 @@ async function handleSuccessfulPayment(data: {
       VALUES (?, ?, ?, ?, ?, ?, ?, ?)
     `,
     args: [
-      generateId("pay_"),
+      generatePaymentId(),
       userId,
       data.id || null,
       data.amount || 0,

@@ -1,5 +1,5 @@
 import { getDbClient } from "./client";
-import { generateId } from "@/lib/utils/id";
+import { generateImageId } from "@/lib/utils/id";
 
 export type CreateImageParams = {
   userId: string;
@@ -17,7 +17,7 @@ export type CreateImageParams = {
 
 export async function createImage(params: CreateImageParams): Promise<string> {
   const client = getDbClient();
-  const id = generateId("img_");
+  const id = generateImageId();
 
   await client.execute({
     sql: `
